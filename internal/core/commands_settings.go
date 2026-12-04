@@ -322,3 +322,29 @@ func writeDNSStatus(w io.Writer, d contract.DNSStatus) error {
 
 	return nil
 }
+
+func proxyRootCmd(i do.Injector) *cobra.Command {
+	var clear bool
+	cmd := &cobra.Command{
+		Use: "root [workspace service]", Short: "Route the global domain itself to the selected exposed service",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if clear {
+				return cobra.NoArgs(cmd, args)
+			}
+			return cobra.ExactArgs(2)(cmd, args)
+		},
+		RunE: kernel.Handle(withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Settings, error) {
+			s, err := c.Settings(cmd.Context())
+			if err != nil {
+				return contract.Settings{}, err
+			}
+			s.Proxy.Root = nil
+			if !clear {
+				s.Proxy.Root = &contract.ProxyRoot{Workspace: args[0], Service: args[1]}
+			}
+			return c.SetProxy(cmd.Context(), s.Proxy)
+		}), writeSettings),
+	}
+	cmd.Flags().BoolVar(&clear, "clear", false, "stop routing the global domain to a service")
+	return cmd
+}

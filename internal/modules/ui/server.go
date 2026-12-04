@@ -30,6 +30,8 @@ type Options struct {
 	MCP contract.MCP
 	// Port is where the server listens on 127.0.0.1; the Host and Origin checks expect it.
 	Port int
+	// Hosts adds explicit authorities accepted for LAN access.
+	Hosts []string
 	// Token is the per-install secret that opens a session.
 	Token string
 	// Dist holds the built frontend: index.html and its assets.
@@ -57,7 +59,7 @@ type health struct {
 // rebinding), an API call without the session cookie, and a state change sent from another origin.
 func guard(o Options, next http.Handler) http.Handler {
 	port := strconv.Itoa(o.Port)
-	hosts := []string{"127.0.0.1:" + port, "localhost:" + port}
+	hosts := append([]string{"127.0.0.1:" + port, "localhost:" + port}, o.Hosts...)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !slices.Contains(hosts, r.Host) {

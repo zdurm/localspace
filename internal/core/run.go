@@ -93,6 +93,10 @@ func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
 		return nil, err
 	}
 
+	if _, err := workspaceScope(t.Group, row.Name); err != nil {
+		return nil, err
+	}
+
 	l := &loaded{
 		row: row, base: t, t: t, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
 		overrides: map[string]map[string]string{}, consumer: row.ID, shared: map[string]sharedPart{},
@@ -319,6 +323,9 @@ func (c *Core) buildEnv(
 		return nil, err
 	}
 
+	if err = c.importTargets(ctx, l, svc, targets); err != nil {
+		return nil, err
+	}
 	consumer := l.t.Services[svc].RunKind()
 
 	hostAlias := ""

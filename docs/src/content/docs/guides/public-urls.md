@@ -93,7 +93,7 @@ proxy:
 
 | Key                       | Default                 | Meaning                                                                                                                     |
 | ------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `domain`                  | `lo`                    | The domain of the host names. It is one DNS label, for example `lo` or `test`.                                              |
+| `domain`                  | `lo`                    | The domain of the host names. It is a DNS suffix, for example `lo` or `dev.example.com`.                                              |
 | `https`                   | `true`                  | The scheme of the URLs. A template can set `https: true` or `https: false` to override this value for its workspaces.       |
 | `host`                    | `{service}.{workspace}` | The order of the names. The other value is `{workspace}.{service}`.                                                         |
 | `address`                 | `domain`                | `domain` gives a host name through the proxy. `ip` gives an IP address and the host port of the service, and uses no proxy. |

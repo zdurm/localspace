@@ -97,3 +97,53 @@ func TestCABuiltinsAreAdditive(t *testing.T) {
 		}
 	}
 }
+
+func TestImportedEndpointsPreserveTLSAndReachHostFromContainer(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		target env.Target
+		want   string
+	}{
+		{"remote TLS", env.Target{Kind: env.KindService, URL: "https://api.example.test/base", Server: &env.Server{Host: "api.example.test", HostPort: 443}}, "https://api.example.test:443/base"},
+		{"loopback fallback", env.Target{Kind: env.KindService, URL: "https://127.0.0.1:8443/base", Server: &env.Server{Host: "127.0.0.1", HostPort: 8443}}, "https://host.docker.internal:8443/base"},
+		{"another workspace", env.Target{Kind: env.KindService, Run: contract.RunProcess, HostPort: 24567}, "http://host.docker.internal:24567"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values, err := env.Build(env.Input{Service: "web", Consumer: contract.RunContainer, HostAlias: "host.docker.internal", Template: template.Template{Services: map[string]template.Service{"web": {Env: map[string]string{"API": "${api.internal_url}"}}}}, Targets: map[string]env.Target{"api": tc.target}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range values {
+				if v.Name == "API" {
+					if v.Value != tc.want {
+						t.Fatalf("got %s, want %s", v.Value, tc.want)
+					}
+					return
+				}
+			}
+			t.Fatal("API endpoint missing")
+		})
+	}
+}
+
+func TestPublicWebSocketReference(t *testing.T) {
+	for _, scheme := range []struct{ http, ws string }{{"https", "wss"}, {"http", "ws"}} {
+		values, err := env.Build(env.Input{Service: "web", Template: template.Template{Services: map[string]template.Service{"web": {Env: map[string]string{"SOCKET": "${socket.websocket_url}"}}}}, Targets: map[string]env.Target{"socket": {Kind: env.KindService, PublicURL: scheme.http + "://socket.api--one.dev.example.com"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, v := range values {
+			if v.Name == "SOCKET" {
+				found = true
+				if v.Value != scheme.ws+"://socket.api--one.dev.example.com" {
+					t.Fatal(v.Value)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing SOCKET")
+		}
+	}
+}

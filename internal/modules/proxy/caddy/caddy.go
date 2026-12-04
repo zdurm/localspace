@@ -87,6 +87,12 @@ type exportedCA struct {
 
 // URL implements [contract.Proxy].
 func (p *Proxy) URL(host string, tls bool, ports contract.ProxyPorts) string {
+	if tls && ports.HTTPS == 443 {
+		return "https://" + host
+	}
+	if !tls && ports.HTTP == 80 {
+		return "http://" + host
+	}
 	if tls {
 		return "https://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTPS))
 	}

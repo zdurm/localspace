@@ -107,3 +107,35 @@ func TestPageCarriesDataOnlyWithASession(t *testing.T) {
 		t.Fatalf("a value ends the script element: %s", page)
 	}
 }
+
+func TestLANAccessKeepsHostOriginAndSessionChecks(t *testing.T) {
+	t.Parallel()
+	h := ui.NewHandler(ui.Options{Port: 7090, Hosts: []string{"192.168.1.10:7090"}, Token: "secret", Dist: fstest.MapFS{"index.html": {}}})
+	for _, tc := range []struct {
+		name, host, origin, path string
+		want                     int
+	}{
+		{"LAN health", "192.168.1.10:7090", "", "/api/health", http.StatusOK},
+		{"unknown host", "evil.example:7090", "", "/api/health", http.StatusForbidden},
+		{"session required", "192.168.1.10:7090", "", "/api/workspaces", http.StatusUnauthorized},
+		{"foreign origin", "192.168.1.10:7090", "http://evil.example:7090", "/api/session", http.StatusForbidden},
+		{"LAN session", "192.168.1.10:7090", "http://192.168.1.10:7090", "/api/session", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, strings.NewReader(`{"token":"secret"}`))
+			if tc.path == "/api/health" {
+				req.Method = http.MethodGet
+			}
+			req.Host = tc.host
+			req.Header.Set("Content-Type", "application/json")
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d: %s", rec.Code, tc.want, rec.Body)
+			}
+		})
+	}
+}

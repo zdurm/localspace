@@ -112,3 +112,11 @@ func TestRunningServiceKeepsRecordedURLAndRoutesBothHosts(t *testing.T) {
 		t.Errorf("stopped: got %+v", got)
 	}
 }
+
+func TestExplicitHostnameOverridesGeneratedName(t *testing.T) {
+	t.Parallel()
+	l := &loaded{t: template.Template{Services: map[string]template.Service{"frontend": {Hostname: "login.example.test"}}}}
+	if got := hostOf(config.ProxySettings{}.WithDefaults(), l, "frontend"); got != "login.example.test" {
+		t.Fatal(got)
+	}
+}

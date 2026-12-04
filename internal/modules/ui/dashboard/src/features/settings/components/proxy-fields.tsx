@@ -98,7 +98,7 @@ export function DomainFields({ control, values }: { control: Control<Form>; valu
               />
               <Input
                 id="domain"
-                className="w-40 font-mono"
+                className="w-80 font-mono"
                 aria-invalid={fieldState.invalid}
                 value={field.value}
                 onChange={field.onChange}
@@ -109,6 +109,40 @@ export function DomainFields({ control, values }: { control: Control<Form>; valu
               .localhost reaches this machine everywhere by itself. Any other domain needs localspace&apos;s DNS server
               and a one-time setup of your system, shown under DNS once you save.
             </FieldDescription>
+            <FieldError errors={[fieldState.error]} />
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="root"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel>Route the domain itself to a service</FieldLabel>
+            <Switch
+              checked={field.value !== undefined}
+              onCheckedChange={(checked) => field.onChange(checked ? { workspace: "", service: "" } : undefined)}
+            />
+            <FieldDescription>
+              Choose the active workspace for a fixed sign-in address. Other workspaces keep their own service
+              addresses.
+            </FieldDescription>
+            {field.value !== undefined && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                  aria-label="Root workspace"
+                  placeholder="Workspace"
+                  value={field.value.workspace}
+                  onChange={(event) => field.onChange({ ...field.value, workspace: event.target.value })}
+                />
+                <Input
+                  aria-label="Root service"
+                  placeholder="Service"
+                  value={field.value.service}
+                  onChange={(event) => field.onChange({ ...field.value, service: event.target.value })}
+                />
+              </div>
+            )}
             <FieldError errors={[fieldState.error]} />
           </Field>
         )}

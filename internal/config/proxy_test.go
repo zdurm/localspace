@@ -105,3 +105,18 @@ func TestHTTPSDefaultsOnUnlessTheFileSaysOff(t *testing.T) {
 		t.Fatalf("https: false: https=%v err=%v, want false", s.Proxy.HTTPS, err)
 	}
 }
+
+func TestDomainSuffixValidation(t *testing.T) {
+	for _, domain := range []string{"lo", "dev.example.com", "a-b.localhost"} {
+		p := config.ProxySettings{Domain: domain}.WithDefaults()
+		if err := p.Validate(); err != nil {
+			t.Errorf("%s: %v", domain, err)
+		}
+	}
+	for _, domain := range []string{"bad..example", "https://example.com", "example.com/path", "*.example.com", "-bad.example", "example.com.", strings.Repeat("a", 64) + ".example"} {
+		p := config.ProxySettings{Domain: domain}.WithDefaults()
+		if err := p.Validate(); err == nil {
+			t.Errorf("accepted %s", domain)
+		}
+	}
+}

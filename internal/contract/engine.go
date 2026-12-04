@@ -22,10 +22,15 @@ type Mount struct {
 	Target   string `json:"target"`
 	Bind     bool   `json:"bind"`
 	ReadOnly bool   `json:"readOnly"`
+	External bool   `json:"external"`
 }
 
 // Unit is one thing an engine runs: a service, an instance resource, the proxy, a checkout forwarder.
 type Unit struct {
+	Platform string   `json:"platform"`
+	WorkDir  string   `json:"workDir"`
+	CapAdd   []string `json:"capAdd"`
+	OneShot  bool     `json:"oneShot"`
 	// Owner is a workspace ID, "s-<id>" for a shared instance, or "proxy", "server", "checkout".
 	Owner string `json:"owner"`
 	// Name is the service or resource key.
@@ -44,8 +49,9 @@ type Unit struct {
 	// Command is a process's shell command; a container runs it with sh -c when set.
 	Command string `json:"command"`
 	// Args override a container's CMD when Command is empty.
-	Args []string          `json:"args"`
-	Env  map[string]string `json:"env"`
+	Entrypoint string            `json:"entrypoint"`
+	Args       []string          `json:"args"`
+	Env        map[string]string `json:"env"`
 	// Port is the port the unit listens on inside a container.
 	Port int `json:"port"`
 	// HostPort is published on 127.0.0.1 for a container, and is $PORT for a process.

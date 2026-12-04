@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/gofrs/flock"
 	"go.yaml.in/yaml/v3"
@@ -17,6 +18,8 @@ import (
 
 // ProxySettings choose the proxy that serves public URLs, how those URLs are named and where they point.
 type ProxySettings struct {
+	Root *contract.ProxyRoot `yaml:"root,omitempty"`
+
 	Provider  string `yaml:"provider"`
 	HTTPPort  int    `yaml:"http_port"`
 	HTTPSPort int    `yaml:"https_port"`
@@ -99,9 +102,9 @@ func (p ProxySettings) Validate() error {
 		return contract.Errorf(contract.Invalid, "ip %q must be %s or %s", p.IP, IPLoopback, IPLAN)
 	}
 
-	if !dnsLabel.MatchString(p.Domain) {
+	if !validDomain(p.Domain) {
 		return contract.Errorf(contract.Invalid,
-			"domain %q must be one DNS label: lowercase letters, digits and dashes, such as lo or test", p.Domain)
+			"domain %q must be a DNS suffix such as lo or dev.example.com", p.Domain)
 	}
 
 	if p.Host != HostServiceFirst && p.Host != HostWorkspaceFirst {
@@ -114,6 +117,9 @@ func (p ProxySettings) Validate() error {
 		)
 	}
 
+	if p.Root != nil && (p.Address != AddressDomain || p.Root.Workspace == "" || p.Root.Service == "") {
+		return contract.Errorf(contract.Invalid, "proxy root requires domain mode, workspace and service")
+	}
 	ports := []struct {
 		name string
 		port int
@@ -275,4 +281,16 @@ func writeFile(file string, data []byte) error {
 	}
 
 	return nil
+}
+
+func validDomain(domain string) bool {
+	if len(domain) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(domain, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
 }

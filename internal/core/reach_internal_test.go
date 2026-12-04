@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -48,5 +49,16 @@ func TestContainerHostsCoverOwnAndSharedExposedServices(t *testing.T) {
 		if got := containerHosts(tc.set, l); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestContainerCanReachImportedPublicHost(t *testing.T) {
+	set := config.ProxySettings{Address: config.AddressDomain, Domain: "dev.example.com", Host: config.HostServiceFirst}
+	c := New(config.Settings{Proxy: set}, t.TempDir(), nil, nil)
+	l := &loaded{row: db.Workspace{Name: "worker", Slug: "worker"}, t: template.Template{Services: map[string]template.Service{}}}
+	u := contract.Unit{Env: map[string]string{"SOCKET": "wss://socket.api--one.dev.example.com", "EXTERNAL": "https://outside.example.org"}}
+	c.reachPublic(&u, l)
+	if !slices.Equal(u.HostNames, []string{"socket.api--one.dev.example.com"}) {
+		t.Fatal(u.HostNames)
 	}
 }

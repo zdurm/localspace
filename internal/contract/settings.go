@@ -4,7 +4,14 @@ package contract
 const MaxPort = 65535
 
 // ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
+type ProxyRoot struct {
+	Workspace string `json:"workspace" yaml:"workspace"`
+	Service   string `json:"service" yaml:"service"`
+}
+
 type ProxyConfig struct {
+	Root *ProxyRoot `json:"root,omitempty"`
+
 	Provider  string `json:"provider"`
 	HTTPPort  int    `json:"httpPort"`
 	HTTPSPort int    `json:"httpsPort"`

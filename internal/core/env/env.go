@@ -5,6 +5,7 @@ package env
 import (
 	"maps"
 	"net"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -67,7 +68,9 @@ type Workspace struct {
 
 // Target is a service or resource a reference can name.
 type Target struct {
-	Kind string
+	URL       string
+	PublicURL string
+	Kind      string
 	// Run is how the target runs; an instance resource is a container.
 	Run contract.RunKind
 	// Alias is the target's name on its network.
@@ -200,18 +203,57 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 
 	switch r.Attr {
 	case "internal_url":
+		if t.URL != "" {
+			u, err := url.Parse(t.URL)
+			if err != nil {
+				return "", err
+			}
+			u.Host = net.JoinHostPort(addr.Host, strconv.Itoa(addr.Port))
+			return u.String(), nil
+		}
 		return "http://" + net.JoinHostPort(addr.Host, strconv.Itoa(addr.Port)), nil
 	case "internal_host":
 		return addr.Host, nil
 	case "port":
 		return strconv.Itoa(addr.Port), nil
+	case "websocket_url":
+		raw := t.PublicURL
+		if raw == "" && b.in.PublicURL != nil {
+			raw = b.in.PublicURL(r.Name)
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return "", contract.Errorf(contract.Unavailable, "%s: no public URL", r.Raw)
+		}
+		if u.Scheme == "https" {
+			u.Scheme = "wss"
+		} else {
+			u.Scheme = "ws"
+		}
+		return u.String(), nil
 	case "public_url":
+		if t.PublicURL != "" {
+			return t.PublicURL, nil
+		}
 		if b.in.PublicURL == nil {
 			return "", contract.Errorf(contract.Unavailable, "%s: no proxy gives public URLs", r.Raw)
 		}
 
 		return b.in.PublicURL(r.Name), nil
 	case "public_port":
+		if t.PublicURL != "" {
+			u, err := url.Parse(t.PublicURL)
+			if err != nil {
+				return "", err
+			}
+			if u.Port() != "" {
+				return u.Port(), nil
+			}
+			if u.Scheme == "https" {
+				return "443", nil
+			}
+			return "80", nil
+		}
 		if b.in.PublicPort == nil {
 			return "", contract.Errorf(contract.Unavailable, "%s: no proxy gives public ports", r.Raw)
 		}

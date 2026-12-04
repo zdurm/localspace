@@ -50,10 +50,15 @@ type Mount struct {
 	Target   string `json:"target"`
 	Bind     bool   `json:"bind"`
 	ReadOnly bool   `json:"readOnly"`
+	External bool   `json:"external"`
 }
 
 // Unit is one thing an engine runs.
 type Unit struct {
+	Platform    string            `json:"platform"`
+	WorkDir     string            `json:"workDir"`
+	CapAdd      []string          `json:"capAdd"`
+	OneShot     bool              `json:"oneShot"`
 	Owner       string            `json:"owner"`
 	Name        string            `json:"name"`
 	Group       string            `json:"group"`
@@ -62,6 +67,7 @@ type Unit struct {
 	Network     string            `json:"network"`
 	Image       string            `json:"image"`
 	Command     string            `json:"command"`
+	Entrypoint  string            `json:"entrypoint"`
 	Args        []string          `json:"args"`
 	Env         map[string]string `json:"env"`
 	Port        int               `json:"port"`

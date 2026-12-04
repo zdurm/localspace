@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/samber/lo"
@@ -71,7 +73,23 @@ func containerHosts(set config.ProxySettings, l *loaded) []string {
 // reachPublic makes u, a container of l, able to call public URLs: the names of the public hosts and the CA that
 // signs them.
 func (c *Core) reachPublic(u *contract.Unit, l *loaded) {
-	u.HostNames = containerHosts(c.proxySettings(), l)
+	set := c.proxySettings()
+	u.HostNames = containerHosts(set, l)
+	if set.Address == config.AddressDomain {
+		for _, value := range u.Env {
+			parsed, err := url.Parse(value)
+			if err != nil {
+				continue
+			}
+			host := parsed.Hostname()
+			if host == set.Domain || strings.HasSuffix(host, "."+set.Domain) {
+				if !slices.Contains(u.HostNames, host) {
+					u.HostNames = append(u.HostNames, host)
+				}
+			}
+		}
+		slices.Sort(u.HostNames)
+	}
 
 	if c.caFor(contract.RunContainer) != "" {
 		u.Mounts = append(

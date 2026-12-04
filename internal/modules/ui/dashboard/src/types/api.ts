@@ -254,11 +254,16 @@ export interface Mount {
   target: string;
   bind: boolean;
   readOnly: boolean;
+  external: boolean;
 }
 /**
  * Unit is one thing an engine runs: a service, an instance resource, the proxy, a checkout forwarder.
  */
 export interface Unit {
+  platform: string;
+  workDir: string;
+  capAdd: string[];
+  oneShot: boolean;
   /**
    * Owner is a workspace ID, "s-<id>" for a shared instance, or "proxy", "server", "checkout".
    */
@@ -295,6 +300,7 @@ export interface Unit {
   /**
    * Args override a container's CMD when Command is empty.
    */
+  entrypoint: string;
   args: string[];
   env: { [key: string]: string};
   /**
@@ -898,7 +904,12 @@ export const MaxPort = 65535;
 /**
  * ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
  */
+export interface ProxyRoot {
+  workspace: string;
+  service: string;
+}
 export interface ProxyConfig {
+  root?: ProxyRoot;
   provider: string;
   httpPort: number /* int */;
   httpsPort: number /* int */;

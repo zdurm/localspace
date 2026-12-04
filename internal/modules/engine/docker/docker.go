@@ -141,7 +141,8 @@ func lastLines(s string) string {
 type container struct {
 	ID    string `json:"Id"`
 	State struct {
-		Running bool `json:"Running"`
+		Running  bool `json:"Running"`
+		ExitCode int  `json:"ExitCode"`
 	} `json:"State"`
 	Config struct {
 		Labels map[string]string `json:"Labels"`
@@ -236,7 +237,21 @@ func (e Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, er
 		return nil, err
 	}
 
-	return contract.Handle{keyID: id}, nil
+	h := contract.Handle{keyID: id}
+	if u.OneShot {
+		code, waitErr := e.run(ctx, u.Endpoint, nil, nil, "wait", id)
+		if waitErr != nil || strings.TrimSpace(code) != "0" {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			_, _ = e.run(cleanup, u.Endpoint, nil, nil, "rm", "-f", id)
+			if waitErr != nil {
+				return nil, waitErr
+			}
+			return nil, fmt.Errorf("job %s exited with status %s", u.Name, code)
+		}
+		h["completed"] = "true"
+	}
+	return h, nil
 }
 
 // prepare creates u's network and volumes.
@@ -248,6 +263,12 @@ func (e Engine) prepare(ctx context.Context, u contract.Unit) error {
 	}
 
 	for _, m := range u.Mounts {
+		if m.External {
+			if _, err := e.volumeLabels(ctx, u.Endpoint, m.Source); err != nil {
+				return fmt.Errorf("external volume %s is unavailable: %w", m.Source, err)
+			}
+			continue
+		}
 		if m.Bind {
 			continue
 		}
@@ -340,6 +361,15 @@ func runFlags(u contract.Unit, name string) []string {
 		"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name,
 		labelFlag, labelProject + "=" + group, labelFlag, labelService + "=" + u.Name,
 	}
+	if u.Platform != "" {
+		args = append(args, "--platform", u.Platform)
+	}
+	if u.WorkDir != "" {
+		args = append(args, "--workdir", u.WorkDir)
+	}
+	for _, capability := range u.CapAdd {
+		args = append(args, "--cap-add", capability)
+	}
 	args = append(args, hostFlags(u)...)
 
 	if u.HostNetwork {
@@ -368,6 +398,8 @@ func runFlags(u contract.Unit, name string) []string {
 
 	if u.Command != "" {
 		args = append(args, "--entrypoint", "/bin/sh")
+	} else if u.Entrypoint != "" {
+		args = append(args, "--entrypoint", u.Entrypoint)
 	}
 
 	return args
@@ -410,7 +442,7 @@ func (e Engine) Status(ctx context.Context, u contract.Unit, h contract.Handle) 
 		return "", err
 	case c == nil:
 		return contract.UnitMissing, nil
-	case c.State.Running:
+	case c.State.Running || (h["completed"] == "true" && c.State.ExitCode == 0):
 		return contract.UnitRunning, nil
 	default:
 		return contract.UnitExited, nil

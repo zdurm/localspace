@@ -12,8 +12,14 @@ Serve the web dashboard and its API on 127.0.0.1 until stopped.
 ## Usage
 
 ```sh
-lo ui serve
+lo ui serve [flags]
 ```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--host string` | IPv4 address to listen on (0.0.0.0 for LAN access). Default: `127.0.0.1`. |
 
 ## See also
 

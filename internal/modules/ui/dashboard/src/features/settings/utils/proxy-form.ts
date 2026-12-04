@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-/** The domains offered at a click; any other DNS label can be typed. localhost alone needs no DNS server. */
+/** The domains offered at a click; any other DNS suffix can be typed. localhost alone needs no DNS server. */
 export const domains = ["lo", "test", "localhost", "localspace"]
 export const hosts = [
   { value: "{service}.{workspace}", label: "Service first" },
@@ -10,12 +10,20 @@ export const hosts = [
 const port = z.number().int().min(1, "1 to 65535").max(65_535, "1 to 65535")
 export const schema = z.object({
   provider: z.string(),
+  root: z.object({ workspace: z.string().min(1), service: z.string().min(1) }).optional(),
   // address and ip come from toggles of known values; the server checks them too.
   address: z.string(),
   domain: z
     .string()
     .transform((d) => d.trim().replace(/^\.+/u, "").toLowerCase())
-    .pipe(z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u, "One label such as lo or test, without dots")),
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/u,
+          "A DNS suffix such as lo or dev.example.com"
+        )
+    ),
   host: z.string(),
   https: z.boolean(),
   ip: z.string(),

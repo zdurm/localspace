@@ -53,7 +53,8 @@ type Want struct {
 	Prefer int
 	// Recheck asks whether the recorded port is still free and records another one when something else took it.
 	// Only for an owner that is not running: while it runs, its own port looks busy.
-	Recheck bool
+	Recheck   bool
+	Published bool
 }
 
 // Reserve returns the port recorded for w, or records and returns the first port that no one holds in state and
@@ -61,12 +62,16 @@ type Want struct {
 // with unavailable, naming the range.
 func Reserve(ctx context.Context, store *state.Store, w Want, lo, hi int) (int, error) {
 	var port int
+	available := Free
+	if w.Published {
+		available = FreePublished
+	}
 
 	err := store.Tx(ctx, func(q *db.Queries) error {
 		existing, err := q.GetPort(ctx, db.GetPortParams{Owner: w.Owner, Name: w.Name})
 
 		switch {
-		case err == nil && (!w.Recheck || Free(ctx, int(existing))):
+		case err == nil && (!w.Recheck || available(ctx, int(existing))):
 			port = int(existing)
 
 			return nil
@@ -89,7 +94,7 @@ func Reserve(ctx context.Context, store *state.Store, w Want, lo, hi int) (int, 
 		}
 
 		for p := range candidates(w.Prefer, lo, hi) {
-			if held[int64(p)] || !Free(ctx, p) {
+			if held[int64(p)] || !available(ctx, p) {
 				continue
 			}
 
@@ -126,7 +131,12 @@ func candidates(prefer, lo, hi int) iter.Seq[int] {
 // Free reports whether port is free on loopback: nothing answers on 127.0.0.1 or ::1, and both can be bound (::1
 // where the machine has IPv6). Binding alone is not enough on macOS, where 127.0.0.1 can be bound beside a listener
 // on the wildcard address (0.0.0.0 or ::), which then answers on loopback in place of the service given the port.
-func Free(ctx context.Context, port int) bool {
+func Free(ctx context.Context, port int) bool { return free(ctx, port, false) }
+
+// FreePublished permits privileged ports published by the container daemon.
+func FreePublished(ctx context.Context, port int) bool { return free(ctx, port, true) }
+
+func free(ctx context.Context, port int, published bool) bool {
 	if answers(ctx, "127.0.0.1", port) || answers(ctx, "::1", port) {
 		return false
 	}
@@ -135,7 +145,7 @@ func Free(ctx context.Context, port int) bool {
 
 	l4, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
-		return false
+		return published && port < 1024 && errors.Is(err, syscall.EACCES)
 	}
 
 	defer func() { _ = l4.Close() }()

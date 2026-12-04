@@ -325,6 +325,7 @@ func proxyCommand(i do.Injector) *cobra.Command {
 	parent.AddCommand(trustCmd(i))
 	parent.AddCommand(dnsCommand(i))
 	parent.AddCommand(proxyRestartCmd(i))
+	parent.AddCommand(proxyRootCmd(i))
 
 	return parent
 }

@@ -1,6 +1,7 @@
 package template_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,5 +104,34 @@ func TestAPluginsResourceKindIsCheckedLikeABuiltIn(t *testing.T) {
 		if len(report.Problems) > 1 || !strings.Contains(got, tc.problem) || (tc.problem == "") != (got == "") {
 			t.Errorf("%s: problems %+v, want %q", tc.ref, report.Problems, tc.problem)
 		}
+	}
+}
+
+func TestCustomHostnameValidation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, host    string
+		expose, valid bool
+	}{
+		{"SSO domain", "login.example.test", true, true},
+		{"scheme", "https://login.example.test", true, false},
+		{"port", "login.example.test:443", true, false},
+		{"hidden service", "login.example.test", false, false},
+		{"wildcard", "*.example.test", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := fmt.Sprintf("services:\n  frontend: {image: nginx, port: 3030, expose: %t, hostname: %q}\n", tc.expose, tc.host)
+			if err := os.WriteFile(filepath.Join(dir, template.FileName), []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			report, err := template.Validate(dir, builtins())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (len(report.Problems) == 0) != tc.valid {
+				t.Fatalf("problems: %+v", report.Problems)
+			}
+		})
 	}
 }

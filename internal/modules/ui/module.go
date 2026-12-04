@@ -70,6 +70,7 @@ type opened struct {
 
 func uiCommand(i do.Injector) *cobra.Command {
 	var port int
+	var host string
 
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -89,9 +90,10 @@ func uiCommand(i do.Injector) *cobra.Command {
 		Use:   "serve",
 		Short: "Serve the web dashboard and its API on 127.0.0.1 until stopped",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return serve(cmd, i, port) },
+		RunE:  func(cmd *cobra.Command, _ []string) error { return serve(cmd, i, port, host) },
 	}
 
+	serve.Flags().StringVar(&host, "host", "127.0.0.1", "IPv4 address to listen on (0.0.0.0 for LAN access)")
 	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
 	cmd.AddCommand(serve)
 
@@ -145,7 +147,11 @@ func ensureToken(file string) (string, error) {
 }
 
 // serve runs the dashboard until the command's context ends: one server per home, held by a lock.
-func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
+func serve(cmd *cobra.Command, i do.Injector, flagPort int, host string) error {
+	bindIP := net.ParseIP(host)
+	if bindIP == nil || bindIP.To4() == nil {
+		return contract.Errorf(contract.Invalid, "--host must be an IPv4 address")
+	}
 	port, err := portOf(flagPort)
 	if err != nil {
 		return err
@@ -179,12 +185,25 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	}
 
 	o.Port, o.Token, o.Dist = port, token, dashboardDist()
+	if bindIP.IsUnspecified() {
+		addresses, addressErr := net.InterfaceAddrs()
+		if addressErr != nil {
+			return addressErr
+		}
+		for _, address := range addresses {
+			if network, ok := address.(*net.IPNet); ok && network.IP.To4() != nil {
+				o.Hosts = append(o.Hosts, net.JoinHostPort(network.IP.String(), strconv.Itoa(port)))
+			}
+		}
+	} else {
+		o.Hosts = append(o.Hosts, net.JoinHostPort(bindIP.String(), strconv.Itoa(port)))
+	}
 
 	var lc net.ListenConfig
 
-	ln, err := lc.Listen(cmd.Context(), "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	ln, err := lc.Listen(cmd.Context(), "tcp4", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return contract.Errorf(contract.Unavailable, "listen on 127.0.0.1:%d: %w", port, err)
+		return contract.Errorf(contract.Unavailable, "listen on %s:%d: %w", host, port, err)
 	}
 
 	info, err := json.Marshal(running{Port: port, PID: os.Getpid()})
@@ -209,7 +228,7 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	go reconcile(cmd.Context(), o.Core)
 	go recordUsage(cmd.Context(), o.Core)
 
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://%s:%d (lo ui opens it)\n", host, port)
 
 	errs := make(chan error, 1)
 	go func() { errs <- srv.Serve(ln) }()

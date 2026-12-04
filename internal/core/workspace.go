@@ -196,6 +196,10 @@ type creation struct {
 }
 
 func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
+	if _, err := workspaceScope(cr.t.Group, cr.name); err != nil {
+		return contract.Workspace{}, err
+	}
+
 	own := cr.t
 
 	if len(cr.shared) > 0 {
@@ -741,6 +745,13 @@ func sourceOf(s db.Source) contract.Source {
 
 // Remove implements [contract.Core].
 func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Removal, error) {
+	needed, dependencyErr := c.importedUsers(ctx, name)
+	if dependencyErr != nil {
+		return contract.Removal{}, dependencyErr
+	}
+	if len(needed) > 0 {
+		return contract.Removal{}, contract.Errorf(contract.Conflict, "workspace %s has required services used by other running workspaces", name)
+	}
 	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.Removal{}, err

@@ -36,6 +36,14 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 
 	name := strings.ReplaceAll(co.Branch, "/", "-")
 
+	t, err := c.loadTemplate(co.Top, file, template.WorktreeMode)
+	if err != nil {
+		return "", err
+	}
+	if t.Group != "" {
+		name = t.Group + "--" + name
+	}
+
 	row, err := c.store.Q().GetWorkspaceByName(ctx, name)
 
 	switch {
@@ -54,11 +62,6 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 	}
 
 	slug, err := checkName(name)
-	if err != nil {
-		return "", err
-	}
-
-	t, err := c.loadTemplate(co.Top, file, template.WorktreeMode)
 	if err != nil {
 		return "", err
 	}

@@ -51,6 +51,10 @@ type run struct {
 
 // Up implements [contract.Core].
 func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	var err error
+	if ctx, err = c.startImports(ctx, r); err != nil {
+		return contract.UpResult{}, err
+	}
 	row, unlock, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
@@ -150,6 +154,10 @@ func (c *Core) upHeld(
 // Restart implements [contract.Core]: down, then up, under one hold of the workspace, so no read in between finds
 // the units it stopped anything but restarting.
 func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	var err error
+	if ctx, err = c.startImports(ctx, r); err != nil {
+		return contract.UpResult{}, err
+	}
 	row, unlock, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
@@ -647,6 +655,12 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		Command: s.Command, Env: withColor(env.Map(vars)), Port: s.Port, HostPort: int(unit.HostPort.Int64),
 		LogFile: c.logFile(l.row.Slug, name),
 	}
+	u.Platform, u.WorkDir, u.CapAdd = s.Platform, s.WorkDir, s.CapAdd
+	u.OneShot = s.OneShot
+	u.Args, u.Entrypoint, u.Publish, u.PublishUDP = s.Args, s.Entrypoint, s.Publish, s.PublishUDP
+	for _, mount := range s.Volumes {
+		u.Mounts = append(u.Mounts, contract.Mount{Source: mount.Source, Target: mount.Target, Bind: mount.Bind, ReadOnly: mount.ReadOnly, External: mount.External})
+	}
 	if s.FromSource() {
 		u.Dir = filepath.Join(ru.paths[repo], s.Dir)
 	}
@@ -753,7 +767,10 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 	u.NoCache = ru.noCache[name]
 	h := handleOf(unit)
 
-	if running(ctx, engine, u, h) {
+	if !ru.restarting[name] && running(ctx, engine, u, h) {
+		if s.OneShot {
+			return c.started(ctx, ru, name, h, 0, "", contract.EventUnitReady, name+" completed")
+		}
 		return nil
 	}
 
@@ -796,6 +813,9 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 	}
 
 	msg := name + " ready"
+	if s.OneShot {
+		msg = name + " completed"
+	}
 	if u.HostPort > 0 {
 		msg = fmt.Sprintf("%s ready on %s", name, hostPortString(loopback, u.HostPort))
 	}
@@ -942,6 +962,32 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 	}
 	defer unlock()
 
+	needed, importErr := c.importedUsers(ctx, name)
+	if importErr != nil {
+		return contract.Workspace{}, importErr
+	}
+	if len(needed) > 0 {
+		if len(services) > 0 {
+			for _, service := range services {
+				if consumer, used := needed[service]; used {
+					return contract.Workspace{}, contract.Errorf(contract.Conflict, "%s is required by %s", service, consumer)
+				}
+			}
+		} else {
+			units, listErr := c.store.Q().ListUnits(ctx, row.ID)
+			if listErr != nil {
+				return contract.Workspace{}, listErr
+			}
+			for _, unit := range units {
+				if _, used := needed[unit.Name]; !used {
+					services = append(services, unit.Name)
+				}
+			}
+			if len(services) == 0 {
+				return c.Get(ctx, name)
+			}
+		}
+	}
 	if err = c.downHeld(ctx, row, services); err != nil {
 		return contract.Workspace{}, err
 	}

@@ -42,7 +42,18 @@ const (
 )
 
 // Template is a template's localspace.yaml.
+type Import struct {
+	Workspace string `yaml:"workspace"`
+	Service   string `yaml:"service"`
+	Fallback  string `yaml:"fallback"`
+	AutoStart bool   `yaml:"auto_start"`
+}
+
 type Template struct {
+	Group string `yaml:"group"`
+
+	Imports map[string]Import `yaml:"imports"`
+
 	Defaults Defaults          `yaml:"defaults"`
 	Repos    map[string]string `yaml:"repos"`
 	// HTTPS is nil when the template does not say, which leaves the scheme to the machine settings.
@@ -67,7 +78,26 @@ type Defaults struct {
 }
 
 // Service is one process or container of the system.
+type ServiceMount struct {
+	Source   string `yaml:"source"`
+	Target   string `yaml:"target"`
+	Bind     bool   `yaml:"bind"`
+	ReadOnly bool   `yaml:"read_only"`
+	External bool   `yaml:"external"`
+}
+
 type Service struct {
+	Platform   string         `yaml:"platform"`
+	WorkDir    string         `yaml:"working_dir"`
+	CapAdd     []string       `yaml:"cap_add"`
+	OneShot    bool           `yaml:"oneshot"`
+	Args       []string       `yaml:"args"`
+	Entrypoint string         `yaml:"entrypoint"`
+	Volumes    []ServiceMount `yaml:"volumes"`
+	Publish    []int          `yaml:"publish"`
+	PublishUDP []int          `yaml:"publish_udp"`
+	DependsOn  []string       `yaml:"depends_on"`
+
 	// Image runs a prebuilt container image, such as chrislusf/seaweedfs:4.55, instead of code from a repo.
 	Image     string            `yaml:"image"`
 	Repo      string            `yaml:"repo"`
@@ -77,6 +107,7 @@ type Service struct {
 	Setup     string            `yaml:"setup"`
 	Port      int               `yaml:"port"`
 	Expose    bool              `yaml:"expose"`
+	Hostname  string            `yaml:"hostname"`
 	Env       map[string]string `yaml:"env"`
 	Ready     string            `yaml:"ready"`
 	OnSwitch  string            `yaml:"on_switch"`
@@ -119,6 +150,9 @@ func (s Service) RunKind() contract.RunKind {
 // reported when the template loaded.
 func (s Service) References() map[string]bool {
 	out := map[string]bool{}
+	for _, target := range s.DependsOn {
+		out[target] = true
+	}
 
 	for _, v := range s.Env {
 		refs, _ := ref.Scan(v)
@@ -311,6 +345,11 @@ func (c *checker) parse(src []byte) {
 		c.addf([]string{"repos"}, "repos are not used in %s; every service runs from this worktree", RepoFileName)
 	}
 
+	for alias, target := range c.t.Imports {
+		if strings.Contains(target.Workspace, "{scope}") && c.t.Group == "" {
+			c.addf([]string{"imports", alias}, "{scope} imports require a group")
+		}
+	}
 	c.checkServices()
 	c.checkResources()
 }
@@ -392,7 +431,51 @@ func (c *checker) checkServices() {
 
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
+		if s.Platform != "" && s.Platform != "linux/amd64" && s.Platform != "linux/arm64" {
+			c.addf(at("platform"), "platform must be linux/amd64 or linux/arm64")
+		}
+		if s.WorkDir != "" && !filepath.IsAbs(s.WorkDir) {
+			c.addf(at("working_dir"), "working_dir must be absolute")
+		}
+		for _, capability := range s.CapAdd {
+			if capability != "SYS_ADMIN" {
+				c.addf(at("cap_add"), "unsupported capability %q", capability)
+			}
+		}
+
+		if s.OneShot && (s.FromSource() || s.Expose || s.Port > 0) {
+			c.addf(at("oneshot"), "oneshot needs an image service without ports or exposure")
+		}
 		c.checkMounts(at, s)
+		for _, target := range s.DependsOn {
+			if _, ok := c.t.Services[target]; !ok {
+				if _, resource := c.t.Resources[target]; !resource {
+					c.addf(at("depends_on"), "unknown dependency %q", target)
+				}
+			}
+		}
+		if s.Command != "" && len(s.Args) > 0 {
+			c.addf(at("args"), "args and command cannot be combined")
+		}
+		if s.Run == runProcess && (len(s.Volumes) > 0 || len(s.Args) > 0 || s.Entrypoint != "" || len(s.Publish) > 0 || len(s.PublishUDP) > 0 || s.Platform != "" || s.WorkDir != "" || len(s.CapAdd) > 0) {
+			c.addf(at(), "container options cannot be used for a process")
+		}
+		for _, mount := range s.Volumes {
+			if !filepath.IsAbs(mount.Target) || mount.Source == "" || strings.ContainsAny(mount.Source+mount.Target, ":\n\r") {
+				c.addf(at("volumes"), "mounts need a source and an absolute target without colons or newlines")
+			}
+			if mount.Bind && !filepath.IsAbs(mount.Source) {
+				c.addf(at("volumes"), "bind mount source must be absolute")
+			}
+			if !mount.Bind && !mount.External {
+				c.addf(at("volumes"), "named volumes must be explicitly external; use mounts for managed resources")
+			}
+		}
+		for _, port := range append(slices.Clone(s.Publish), s.PublishUDP...) {
+			if port < 1 || port > contract.MaxPort {
+				c.addf(at("publish"), "invalid published port %d", port)
+			}
+		}
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			c.checkValue(at("env", key), s.Env[key])
@@ -458,6 +541,23 @@ func (c *checker) checkRun(at func(...string) []string, s Service) {
 		c.addf(at("port"), "port %d is out of range", s.Port)
 	}
 
+	if s.Hostname != "" {
+		if !s.Expose {
+			c.addf(at("hostname"), "hostname needs expose: true")
+		}
+		if len(s.Hostname) > 253 || !strings.Contains(s.Hostname, ".") {
+			c.addf(at("hostname"), "hostname must be a fully qualified DNS name")
+		}
+		for _, label := range strings.Split(s.Hostname, ".") {
+			if !keyPattern.MatchString(label) {
+				c.addf(at("hostname"), "hostname contains an invalid DNS label")
+				break
+			}
+		}
+		if s.CanShare() {
+			c.addf(at("hostname"), "a fixed hostname cannot be shared")
+		}
+	}
 	if s.Expose && s.Port == 0 {
 		c.addf(at("expose"), "expose needs a port")
 	}
@@ -615,6 +715,12 @@ func (c *checker) checkReference(r ref.Ref) string {
 		return fmt.Sprintf("%s needs the form name.attribute", r.Raw)
 	}
 
+	if target, imported := c.t.Imports[r.Name]; imported {
+		if target.Workspace == "" || target.Service == "" {
+			return "imports need workspace and service"
+		}
+		return checkServiceReference(r.Name, r.Attr, Service{Port: 1, Expose: true})
+	}
 	if s, isService := c.t.Services[r.Name]; isService {
 		return checkServiceReference(r.Name, r.Attr, s)
 	}
@@ -632,7 +738,7 @@ func checkServiceReference(name, attr string, s Service) string {
 		if s.Port == 0 {
 			return fmt.Sprintf("%s needs service %q to have a port", attr, name)
 		}
-	case "public_url", "public_port":
+	case "public_url", "public_port", "websocket_url":
 		if !s.Expose {
 			return fmt.Sprintf("%s needs service %q to have expose: true", attr, name)
 		}

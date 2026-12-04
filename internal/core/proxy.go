@@ -194,8 +194,11 @@ func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move boo
 	set := c.proxySettings()
 
 	reserve := func(name string, prefer int) (int, error) {
+		if status.State == contract.UnitRunning && ((name == "http" && prefer == status.Ports.HTTP) || (name == "https" && prefer == status.Ports.HTTPS)) {
+			return prefer, nil
+		}
 		got, reserveErr := port.Reserve(ctx, c.store,
-			port.Want{Owner: proxyOwner, Name: name, Prefer: prefer, Recheck: true}, lo, hi)
+			port.Want{Owner: proxyOwner, Name: name, Prefer: prefer, Recheck: true, Published: true}, lo, hi)
 		if reserveErr != nil {
 			return 0, fmt.Errorf("proxy %s port: %w", name, reserveErr)
 		}
@@ -315,7 +318,13 @@ func routesOf(
 func routeHosts(set config.ProxySettings, l *loaded, name string, u db.Unit) []routeHost {
 	hosts := []routeHost{{host: hostOf(set, l, name), tls: l.t.TLS(set.HTTPS)}}
 
+	if rootService(set, l, name) {
+		hosts = append(hosts, routeHost{host: hostName(set, name, l.row.Slug), tls: l.t.TLS(set.HTTPS)})
+	}
 	old, ok := recordedHost(u)
+	if ok && old.host == set.Domain && !rootService(set, l, name) {
+		return hosts
+	}
 	if !ok || u.Status != contract.UnitRunning {
 		return hosts
 	}

@@ -31,7 +31,7 @@ func TestSetProxyRefusesBadValuesWithoutWriting(t *testing.T) {
 	}{
 		{"address", func(p *contract.ProxyConfig) { p.Address = "hostname" }},
 		{"ip", func(p *contract.ProxyConfig) { p.IP = "wifi" }},
-		{"domain", func(p *contract.ProxyConfig) { p.Domain = "my.lo" }},
+		{"domain", func(p *contract.ProxyConfig) { p.Domain = "my..lo" }},
 		{"domain", func(p *contract.ProxyConfig) { p.Domain = "Lo" }},
 		{"host", func(p *contract.ProxyConfig) { p.Host = "{service}-{workspace}" }},
 		{"httpPort", func(p *contract.ProxyConfig) { p.HTTPPort = 0 }},

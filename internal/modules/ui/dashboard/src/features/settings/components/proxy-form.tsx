@@ -16,7 +16,7 @@ import type * as c from "@/types/api"
 export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; part?: Part }) {
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: settings.proxy })
   // What the form holds now, field by field over the saved settings, for the preview and the fields shown.
-  const values: Form = { ...settings.proxy, ...useWatch({ control: form.control }) }
+  const values: Form = { ...settings.proxy, ...useWatch({ control: form.control }), root: settings.proxy.root }
 
   // A save, or a change from the CLI, brings new settings: the form starts from them again.
   useEffect(() => {
