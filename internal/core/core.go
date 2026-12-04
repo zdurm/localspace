@@ -75,11 +75,13 @@ func (Module) Register(r *kernel.Registrar) error {
 
 // Core implements [contract.Core].
 type Core struct {
+	connectionsMu sync.Mutex
+
 	settings config.Settings
-	// proxyMu guards settings.Proxy, which SetProxy replaces, and the watched config file; read the proxy settings
-	// through proxySettings.
+	// proxyMu guards cached proxy/connection settings and the watched config file.
+	// Read them through proxySettings or connectionSettings.
 	proxyMu sync.RWMutex
-	// configFile, when set, is config.yaml, whose proxy section is read again when configStamp no longer matches it.
+	// configFile, when set, is config.yaml; routing settings reload when its stamp changes.
 	configFile  string
 	configStamp fileStamp
 	home        string

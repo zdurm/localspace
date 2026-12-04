@@ -30,6 +30,7 @@ lo
 | [lo checkout](/localspace/reference/cli/lo-checkout/) | Forward the ports of the template (3000, 5432, ...) to this workspace, or stop forwarding them. |
 | [lo commit](/localspace/reference/cli/lo-commit/) | Show one commit of a service's source: its message, the files it changed and its patch. |
 | [lo commits](/localspace/reference/cli/lo-commits/) | Show where a service's code comes from, work not saved elsewhere, and its latest commits. |
+| [lo connections](/localspace/reference/cli/lo-connections/) | Inspect and select local or remote service profiles for the next start. |
 | [lo db](/localspace/reference/cli/lo-db/) | Work with a workspace's resources. |
 | [lo doctor](/localspace/reference/cli/lo-doctor/) | Run the checks of all modules. |
 | [lo down](/localspace/reference/cli/lo-down/) | Stop the processes and containers of a workspace, and keep its worktrees, data and ports. |

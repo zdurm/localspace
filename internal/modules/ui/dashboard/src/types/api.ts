@@ -42,6 +42,62 @@ export interface Release {
 }
 
 //////////
+// source: connections.go
+
+export type ConnectionMode = string;
+export const ConnectionAuto: ConnectionMode = "auto";
+export const ConnectionLocal: ConnectionMode = "local";
+export const ConnectionRemote: ConnectionMode = "remote";
+export interface ConnectionLocalTarget {
+  scheme?: string;
+  workspace: string;
+  service: string;
+  start?: boolean;
+  values?: { [key: string]: string};
+}
+export interface ConnectionRemoteTarget {
+  url: string;
+  values?: { [key: string]: string};
+}
+export interface ConnectionSpec {
+  mode?: ConnectionMode;
+  local: ConnectionLocalTarget;
+  remote?: ConnectionRemoteTarget;
+}
+export interface ConnectionModeChange {
+  name: string;
+  mode: ConnectionMode;
+  workspace?: string;
+}
+export interface ConnectionConsumer {
+  restart: boolean;
+  appliedSource?: string;
+  workspace: string;
+  service: string;
+  running: boolean;
+}
+/**
+ * ConnectionState describes the selection for the next service start, never credential values.
+ */
+export interface ConnectionState {
+  startOnDemand: boolean;
+  name: string;
+  mode: ConnectionMode;
+  inherited: boolean;
+  source: string;
+  url?: string;
+  localWorkspace: string;
+  localService: string;
+  remoteConfigured: boolean;
+  problem?: string;
+  consumers: ConnectionConsumer[];
+}
+export interface ConnectionChangeResult {
+  connections: ConnectionState[];
+  restart: ConnectionConsumer[];
+}
+
+//////////
 // source: core.go
 
 /**

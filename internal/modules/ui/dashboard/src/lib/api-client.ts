@@ -44,6 +44,10 @@ const enc = encodeURIComponent
 const ws = (name: string) => `/api/workspaces/${enc(name)}`
 
 export const api = {
+  connections: (workspace: string) =>
+    request<c.ConnectionState[]>("GET", `/api/connections?workspace=${enc(workspace)}`),
+  setConnectionMode: (change: c.ConnectionModeChange) =>
+    request<c.ConnectionChangeResult>("PUT", "/api/connections/mode", change),
   session: (token: string) => request<{ ok: boolean }>("POST", "/api/session", { token }),
 
   workspaces: () => request<c.Workspace[]>("GET", "/api/workspaces"),

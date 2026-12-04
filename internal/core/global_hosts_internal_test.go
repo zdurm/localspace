@@ -1,12 +1,13 @@
 package core
 
 import (
+	"slices"
+	"testing"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
-	"slices"
-	"testing"
 )
 
 func TestRootSwitchReleasesRecordedRootButKeepsUniqueHost(t *testing.T) {
@@ -43,5 +44,23 @@ func TestWorkspaceScope(t *testing.T) {
 	}
 	if _, err := workspaceScope("api", "wrong"); err == nil {
 		t.Fatal("accepted ambiguous group name")
+	}
+}
+
+func TestConnectionOrderOnlyOrdersExplicitlySelectedLocalSiblings(t *testing.T) {
+	settings := config.Settings{Connections: config.Connections{Services: map[string]contract.ConnectionSpec{"socket": {Mode: contract.ConnectionAuto, Local: contract.ConnectionLocalTarget{Workspace: "bundle{scope}", Service: "z-server"}, Remote: contract.ConnectionRemoteTarget{URL: "wss://remote.example.test"}}}}}
+	c := New(settings, t.TempDir(), nil, nil)
+	l := &loaded{row: db.Workspace{Name: "bundle--one", Slug: "bundle--one"}, t: template.Template{Group: "bundle", Imports: map[string]template.Import{"socket": {Connection: "socket"}}, Services: map[string]template.Service{"a-client": {Env: map[string]string{"SOCKET": "${socket.websocket_url}"}}, "z-server": {}}}}
+	if got := c.connectionOrder(l, []string{"a-client", "z-server"}); !slices.Equal(got, []string{"z-server", "a-client"}) {
+		t.Fatal(got)
+	}
+	if got := c.connectionOrder(l, []string{"a-client"}); !slices.Equal(got, []string{"a-client"}) {
+		t.Fatal("implicitly started sibling", got)
+	}
+	spec := c.settings.Connections.Services["socket"]
+	spec.Mode = contract.ConnectionRemote
+	c.settings.Connections.Services["socket"] = spec
+	if got := c.connectionOrder(l, []string{"a-client", "z-server"}); !slices.Equal(got, []string{"a-client", "z-server"}) {
+		t.Fatal(got)
 	}
 }

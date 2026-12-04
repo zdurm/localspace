@@ -29,11 +29,13 @@ import { PluginsSection } from "@/features/settings/components/plugins-section"
 import { ProxyForm } from "@/features/settings/components/proxy-form"
 import { ProxyRestartSection } from "@/features/settings/components/proxy-restart-section"
 import { Section } from "@/features/settings/components/section"
+import { ConnectionsSection } from "@/features/settings/components/connections-section"
 import { UsageSection } from "@/features/settings/components/usage-section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
 export const sections = [
   "public-urls",
+  "connections",
   "dns",
   "https",
   "plugins",
@@ -50,6 +52,7 @@ const isSection = (s: string): s is SectionName => (sections as readonly string[
 
 const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string }> = {
   "public-urls": { label: "Public URLs", icon: GlobeIcon, scope: "This machine" },
+  connections: { label: "Connections", icon: NetworkIcon, scope: "This machine" },
   dns: { label: "DNS", icon: NetworkIcon, scope: "This machine" },
   https: { label: "HTTPS", icon: LockIcon, scope: "This machine" },
   plugins: { label: "Plugins", icon: PuzzleIcon, scope: "This machine" },
@@ -161,6 +164,7 @@ export function SettingsPage({ section: param }: { section: string }) {
             <TerminalFields />
           </Section>
         )}
+        {section === "connections" && <ConnectionsSection />}
         {section === "plugins" && <PluginsSection />}
         {section === "mcp" && <MCPSection />}
         {section === "usage" && <UsageSection />}

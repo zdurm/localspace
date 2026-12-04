@@ -121,7 +121,9 @@ export function DomainFields({ control, values }: { control: Control<Form>; valu
             <FieldLabel>Route the domain itself to a service</FieldLabel>
             <Switch
               checked={field.value !== undefined}
-              onCheckedChange={(checked) => field.onChange(checked ? { workspace: "", service: "" } : undefined)}
+              onCheckedChange={(checked) => {
+                field.onChange(checked ? { workspace: "", service: "" } : undefined)
+              }}
             />
             <FieldDescription>
               Choose the active workspace for a fixed sign-in address. Other workspaces keep their own service
@@ -133,13 +135,17 @@ export function DomainFields({ control, values }: { control: Control<Form>; valu
                   aria-label="Root workspace"
                   placeholder="Workspace"
                   value={field.value.workspace}
-                  onChange={(event) => field.onChange({ ...field.value, workspace: event.target.value })}
+                  onChange={(event) => {
+                    field.onChange({ ...field.value, workspace: event.target.value })
+                  }}
                 />
                 <Input
                   aria-label="Root service"
                   placeholder="Service"
                   value={field.value.service}
-                  onChange={(event) => field.onChange({ ...field.value, service: event.target.value })}
+                  onChange={(event) => {
+                    field.onChange({ ...field.value, service: event.target.value })
+                  }}
                 />
               </div>
             )}

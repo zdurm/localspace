@@ -73,6 +73,8 @@ type Core interface {
 	Graph(ctx context.Context) (Graph, error)
 	// Settings is the machine settings the settings page edits, with whether the domain's names reach this machine.
 	Settings(ctx context.Context) (Settings, error)
+	Connections(ctx context.Context, workspace string) ([]ConnectionState, error)
+	SetConnectionMode(ctx context.Context, change ConnectionModeChange) (ConnectionChangeResult, error)
 	// SetProxy validates and saves the proxy settings, applies them (routes, the DNS server) and reports the
 	// workspaces that must restart to get the new public URLs in their env.
 	SetProxy(ctx context.Context, p ProxyConfig) (Settings, error)

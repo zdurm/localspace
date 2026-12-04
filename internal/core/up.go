@@ -164,6 +164,23 @@ func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpRe
 	}
 	defer unlock()
 
+	// Validate the new environment of running consumers before stopping them.
+	l, err := c.load(ctx, row)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+	selected, _, err := selection(l.t, r.Services)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+	for _, service := range selected {
+		unit, ok := l.serviceUnit(service)
+		if ok && unit.Status == contract.UnitRunning && !l.t.Services[service].OneShot {
+			if _, err := c.buildEnv(ctx, l, service, r.Env[service]); err != nil {
+				return contract.UpResult{}, err
+			}
+		}
+	}
 	restarting, err := c.markRestarting(ctx, row, r.Services, r.Progress)
 	// However the restart ends, no unit is left reading restarting; it reads what its engine says.
 	defer c.settleRestarting(context.WithoutCancel(ctx), row)
@@ -230,7 +247,7 @@ func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []stri
 		c.startResource(ctx, ru, name)
 	}
 
-	for _, name := range order(ru.l.t, services) {
+	for _, name := range c.connectionOrder(ru.l, services) {
 		c.startService(ctx, ru, name)
 	}
 }
@@ -797,6 +814,13 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 
 	if h, err = engine.Start(ctx, u); err != nil {
 		return err
+	}
+
+	if raw := u.Env[connectionBindingsEnv]; raw != "" {
+		if h == nil {
+			h = contract.Handle{}
+		}
+		h[connectionBindingsKey] = raw
 	}
 
 	if err = c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name); err != nil {

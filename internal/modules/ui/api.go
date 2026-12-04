@@ -31,6 +31,12 @@ type api struct {
 // routes are the workspace routes, then the machine's: shared instances, templates, settings, plugins and MCP.
 func (a *api) routes(mux *http.ServeMux) {
 	core := a.core
+	mux.HandleFunc("GET /api/connections", handle(func(r *http.Request) (any, error) {
+		return core.Connections(r.Context(), r.URL.Query().Get("workspace"))
+	}))
+	mux.HandleFunc("PUT /api/connections/mode", handleBody(func(r *http.Request, change contract.ConnectionModeChange) (any, error) {
+		return core.SetConnectionMode(detached(r), change)
+	}))
 
 	// Reads use the request's context; what changes state uses detached, so a closed tab stops nothing halfway.
 	mux.HandleFunc("GET /api/workspaces", handle(func(r *http.Request) (any, error) { return core.List(r.Context()) }))

@@ -55,7 +55,7 @@ func (c *Core) watchConfig(file string) {
 	c.configFile, c.configStamp = file, stampOf(file)
 }
 
-// reloadProxySettings reads the proxy settings again when the watched config.yaml changed. A file that does not load,
+// reloadProxySettings refreshes proxy and connection settings when config.yaml changes. A file that does not load,
 // such as one saved halfway through an edit, keeps the settings in force.
 func (c *Core) reloadProxySettings() {
 	c.proxyMu.RLock()
@@ -79,6 +79,7 @@ func (c *Core) reloadProxySettings() {
 	c.configStamp = now
 	if err == nil {
 		c.settings.Proxy = s.Proxy
+		c.settings.Connections = s.Connections
 	}
 }
 

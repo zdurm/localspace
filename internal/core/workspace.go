@@ -158,6 +158,9 @@ func checkOverrides(
 		if _, ok := t.Services[svc]; !ok {
 			return contract.Errorf(contract.Invalid, "--env %s: the template has no service %s", svc, svc)
 		}
+		if err := validateConnectionOverrides(t, svc, env[svc]); err != nil {
+			return err
+		}
 	}
 
 	return nil

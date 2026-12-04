@@ -43,6 +43,8 @@ const (
 
 // Template is a template's localspace.yaml.
 type Import struct {
+	Connection string `yaml:"connection"`
+
 	Workspace string `yaml:"workspace"`
 	Service   string `yaml:"service"`
 	Fallback  string `yaml:"fallback"`
@@ -716,6 +718,15 @@ func (c *checker) checkReference(r ref.Ref) string {
 	}
 
 	if target, imported := c.t.Imports[r.Name]; imported {
+		if target.Connection != "" {
+			if target.Workspace != "" || target.Service != "" || target.Fallback != "" || target.AutoStart {
+				return "connection imports cannot also define workspace, service, fallback or auto_start"
+			}
+			if strings.HasPrefix(r.Attr, "value.") && len(r.Attr) > len("value.") {
+				return ""
+			}
+			return checkServiceReference(r.Name, r.Attr, Service{Port: 1, Expose: true})
+		}
 		if target.Workspace == "" || target.Service == "" {
 			return "imports need workspace and service"
 		}

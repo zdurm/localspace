@@ -1,6 +1,7 @@
 package env_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -144,6 +145,50 @@ func TestPublicWebSocketReference(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("missing SOCKET")
+		}
+	}
+}
+
+func TestConnectionProfileValuesPropagateSecretMasking(t *testing.T) {
+	calls := 0
+	input := env.Input{Service: "web", Template: template.Template{Services: map[string]template.Service{"web": {Env: map[string]string{"TOKEN": "Bearer ${api.value.token}", "COLLECTION": "${api.value.collection}"}}}}, Targets: map[string]env.Target{"api": {Kind: env.KindService, Values: map[string]string{"token": "${secret:profiles/remote/token}", "collection": "remote-collection"}}}, Secret: func(path string) (string, error) {
+		calls++
+		if path != "profiles/remote/token" {
+			t.Fatal(path)
+		}
+		return "private-test-token", nil
+	}}
+	vars, err := env.Build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vars {
+		if v.Name == "TOKEN" && (v.Value != "Bearer private-test-token" || !v.Secret) {
+			t.Fatalf("token was not marked secret")
+		}
+		if v.Name == "COLLECTION" && (v.Value != "remote-collection" || v.Secret) {
+			t.Fatal(v)
+		}
+	}
+	for _, v := range env.Mask(vars, false) {
+		if strings.Contains(v.Value, "private-test-token") {
+			t.Fatal("indirect secret leaked")
+		}
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}
+
+func TestProfileEndpointReferenceUsesSameSelectedTarget(t *testing.T) {
+	input := env.Input{Service: "web", Consumer: contract.RunContainer, HostAlias: "host.docker.internal", Template: template.Template{Services: map[string]template.Service{"web": {Env: map[string]string{"APP": "${api.value.app_url}"}}}}, Targets: map[string]env.Target{"api": {Kind: env.KindService, Run: contract.RunProcess, HostPort: 23456, Values: map[string]string{"app_url": "${endpoint.internal_url}"}}}}
+	values, err := env.Build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range values {
+		if v.Name == "APP" && v.Value != "http://host.docker.internal:23456" {
+			t.Fatal(v.Value)
 		}
 	}
 }

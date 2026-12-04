@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/samber/lo"
 
@@ -318,12 +319,20 @@ func (c *Core) buildEnv(
 	svc string,
 	flags map[string]string,
 ) ([]contract.EnvVar, error) {
+	effective, err := effectiveService(l, svc, flags)
+	if err != nil {
+		return nil, err
+	}
+	resolution := *l
+	resolution.t = l.t
+	resolution.t.Services = maps.Clone(l.t.Services)
+	resolution.t.Services[svc] = effective
 	targets, err := c.targets(ctx, l)
 	if err != nil {
 		return nil, err
 	}
 
-	if err = c.importTargets(ctx, l, svc, targets); err != nil {
+	if err = c.importTargets(ctx, &resolution, svc, targets); err != nil {
 		return nil, err
 	}
 	consumer := l.t.Services[svc].RunKind()
@@ -338,7 +347,7 @@ func (c *Core) buildEnv(
 		hostAlias = engine.HostAlias()
 	}
 
-	return env.Build(env.Input{
+	values, buildErr := env.Build(env.Input{
 		Template: l.t, Service: svc, Consumer: consumer, HostAlias: hostAlias,
 		Workspace: env.Workspace{Name: l.row.Name, Slug: l.row.Slug}, Targets: targets,
 		Secret:    func(path string) (string, error) { return c.resolveSecret(ctx, path) },
@@ -346,6 +355,25 @@ func (c *Core) buildEnv(
 		PublicURL:  func(name string) string { return c.publicURL(ctx, l, name) },
 		PublicPort: func(name string) int { return c.publicPort(ctx, l, name) },
 	})
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	bindings := map[string]connectionBinding{}
+	for _, target := range targets {
+		if target.Connection != "" {
+			bindings[target.Connection] = connectionBinding{Workspace: target.ConnectionWorkspace, Service: target.ConnectionService, Required: target.ConnectionRequired, Mode: target.ConnectionMode, Fingerprint: target.Fingerprint, Source: target.ConnectionSource}
+		}
+	}
+	values = slices.DeleteFunc(values, func(v contract.EnvVar) bool { return v.Name == connectionBindingsEnv })
+	if len(bindings) > 0 {
+		raw, err := json.Marshal(bindings)
+		if err != nil {
+			return nil, err
+		}
+		values = append(values, contract.EnvVar{Name: connectionBindingsEnv, Value: string(raw)})
+	}
+	slices.SortFunc(values, func(a, b contract.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	return values, nil
 }
 
 // resolveSecret reads a secret from the store the machine settings name.

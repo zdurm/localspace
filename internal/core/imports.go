@@ -2,9 +2,9 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"net/url"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -33,17 +33,36 @@ func (c *Core) startImports(ctx context.Context, r contract.UpRequest) (context.
 	}
 	started := map[string]bool{}
 	for _, name := range services {
-		for alias := range l.t.Services[name].References() {
+		effective, e := effectiveService(l, name, r.Env[name])
+		if e != nil {
+			return ctx, e
+		}
+		for alias := range effective.References() {
 			target, ok := l.t.Imports[alias]
-			if !ok || !target.AutoStart {
+			if !ok {
 				continue
 			}
-			key := importWorkspace(l, target.Workspace) + "/" + target.Service
+			spec, err := c.importPolicy(l, target)
+			if err != nil {
+				return ctx, err
+			}
+			if spec.Mode == contract.ConnectionLocal && !spec.Local.Start {
+				ownSelected := importWorkspace(l, spec.Local.Workspace) == r.Name && slices.Contains(services, spec.Local.Service)
+				if !ownSelected {
+					if _, _, e := c.chooseConnection(ctx, l, spec, target.Connection == "" && publicImportOnly(l, name, alias)); e != nil {
+						return ctx, e
+					}
+				}
+			}
+			if !startsConnection(spec) {
+				continue
+			}
+			key := importWorkspace(l, spec.Local.Workspace) + "/" + spec.Local.Service
 			if started[key] {
 				continue
 			}
 			started[key] = true
-			remote, loadErr := c.loadWorkspace(ctx, importWorkspace(l, target.Workspace))
+			remote, loadErr := c.loadWorkspace(ctx, importWorkspace(l, spec.Local.Workspace))
 			if loadErr != nil {
 				return ctx, loadErr
 			}
@@ -60,15 +79,15 @@ func (c *Core) startImports(ctx context.Context, r contract.UpRequest) (context.
 					}
 				}
 			}
-			if _, exists := remote.t.Services[target.Service]; !exists {
+			if _, exists := remote.t.Services[spec.Local.Service]; !exists {
 				return ctx, contract.Errorf(contract.Invalid, "import service %s is missing", key)
 			}
-			visit(target.Service)
+			visit(spec.Local.Service)
 			selected := make([]string, 0, len(needed))
 			for name := range needed {
 				selected = append(selected, name)
 			}
-			if _, err = c.Up(ctx, contract.UpRequest{Name: importWorkspace(l, target.Workspace), Services: selected, Anyway: r.Anyway, Progress: r.Progress}); err != nil {
+			if _, err = c.Up(ctx, contract.UpRequest{Name: importWorkspace(l, spec.Local.Workspace), Services: selected, Anyway: r.Anyway, Progress: r.Progress}); err != nil {
 				return ctx, fmt.Errorf("dependency %s: %w", key, err)
 			}
 		}
@@ -78,37 +97,36 @@ func (c *Core) startImports(ctx context.Context, r contract.UpRequest) (context.
 
 // importTargets resolves current registered ports without joining workspace networks or starting optional groups.
 func (c *Core) importTargets(ctx context.Context, l *loaded, service string, out map[string]env.Target) error {
+	settings := c.connectionSettings()
+	selected := map[string]env.Target{}
 	for alias := range l.t.Services[service].References() {
-		target, ok := l.t.Imports[alias]
+		imp, ok := l.t.Imports[alias]
 		if !ok {
 			continue
 		}
-		remote, loadErr := c.loadWorkspace(ctx, importWorkspace(l, target.Workspace))
-		if loadErr == nil {
-			unit, found := remote.serviceUnit(target.Service)
-			if found && ((unit.Status == contract.UnitRunning && unit.HostPort.Int64 > 0) || publicImportOnly(l, service, alias)) {
-				out[alias] = env.Target{Kind: env.KindService, Run: contract.RunProcess, HostPort: int(unit.HostPort.Int64), Port: int(unit.HostPort.Int64), Loopback: unit.Loopback.String, PublicURL: c.publicURL(ctx, remote, target.Service)}
-				continue
-			}
+		if cached, ok := selected[imp.Connection]; imp.Connection != "" && ok {
+			out[alias] = cached
+			continue
 		}
-		if target.Fallback == "" {
-			return contract.Errorf(contract.Unavailable, "%s needs %s/%s; run lo up %s", service, importWorkspace(l, target.Workspace), target.Service, importWorkspace(l, target.Workspace))
+		spec, err := policyFor(settings, l, imp)
+		if err != nil {
+			return err
 		}
-		u, err := url.Parse(target.Fallback)
-		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return contract.Errorf(contract.Invalid, "invalid fallback URL for import %s", alias)
+		target, source, err := c.chooseConnection(ctx, l, spec, imp.Connection == "" && publicImportOnly(l, service, alias))
+		if err != nil {
+			return fmt.Errorf("%s import %s: %w", service, alias, err)
 		}
-		port := 80
-		if u.Scheme == "https" {
-			port = 443
+		if imp.Connection != "" {
+			target.Connection = imp.Connection
+			target.ConnectionSource = source
+			target.ConnectionMode = spec.Mode
+			target.ConnectionWorkspace = importWorkspace(l, spec.Local.Workspace)
+			target.ConnectionService = spec.Local.Service
+			target.ConnectionRequired = requiresLocalConnection(spec, source)
+			target.Fingerprint = connectionFingerprint(spec, source, importWorkspace(l, spec.Local.Workspace), target)
+			selected[imp.Connection] = target
 		}
-		if u.Port() != "" {
-			port, err = strconv.Atoi(u.Port())
-			if err != nil {
-				return err
-			}
-		}
-		out[alias] = env.Target{Kind: env.KindService, Run: contract.RunProcess, URL: target.Fallback, PublicURL: target.Fallback, Server: &env.Server{Host: u.Hostname(), HostPort: port}}
+		out[alias] = target
 	}
 	return nil
 }
@@ -120,44 +138,62 @@ func (c *Core) importedUsers(ctx context.Context, workspace string) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	var target *loaded
+	var protectErr error
+	var protect func(string, string)
+	protect = func(service, consumer string) {
+		if protectErr != nil {
+			return
+		}
+		if target == nil {
+			target, protectErr = c.loadWorkspace(ctx, workspace)
+			if protectErr != nil {
+				return
+			}
+		}
+		if _, seen := out[service]; seen {
+			return
+		}
+		out[service] = consumer
+		for dep := range target.t.Services[service].References() {
+			if _, own := target.t.Services[dep]; own {
+				protect(dep, consumer)
+			}
+		}
+	}
 	for _, row := range rows {
 		if row.Name == workspace {
 			continue
 		}
-		l, loadErr := c.load(ctx, row)
-		if loadErr != nil {
+		l, e := c.load(ctx, row)
+		if e != nil {
 			continue
 		}
 		for name, s := range l.t.Services {
 			unit, ok := l.serviceUnit(name)
-			if !ok || unit.Status != contract.UnitRunning {
+			if !ok || !c.connectionUnitRunning(ctx, l, unit) {
 				continue
 			}
+			consumer := row.Name + "/" + name
+			applied := map[string]connectionBinding{}
+			_ = json.Unmarshal([]byte(handleOf(unit)[connectionBindingsKey]), &applied)
+			for _, binding := range applied {
+				if binding.Required && binding.Source == "local" && binding.Workspace == workspace {
+					protect(binding.Service, consumer)
+				}
+			}
 			for alias := range s.References() {
-				target, found := l.t.Imports[alias]
-				if found && target.AutoStart && importWorkspace(l, target.Workspace) == workspace {
-					remote, err := c.loadWorkspace(ctx, workspace)
-					if err != nil {
-						return nil, err
-					}
-					var protect func(string)
-					protect = func(service string) {
-						if _, seen := out[service]; seen {
-							return
-						}
-						out[service] = row.Name + "/" + name
-						for dep := range remote.t.Services[service].References() {
-							if _, own := remote.t.Services[dep]; own {
-								protect(dep)
-							}
-						}
-					}
-					protect(target.Service)
+				imp, ok := l.t.Imports[alias]
+				if !ok || imp.Connection != "" || !imp.AutoStart {
+					continue
+				}
+				if importWorkspace(l, imp.Workspace) == workspace {
+					protect(imp.Service, consumer)
 				}
 			}
 		}
 	}
-	return out, nil
+	return out, protectErr
 }
 
 func workspaceScope(group, name string) (string, error) {

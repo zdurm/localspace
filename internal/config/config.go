@@ -19,6 +19,8 @@ import (
 
 // Settings are ~/.config/localspace/config.yaml.
 type Settings struct {
+	Connections Connections `yaml:"connections"`
+
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
 	UI        UISettings                  `yaml:"ui"`
@@ -184,6 +186,9 @@ func LoadFile(file string) (Settings, error) {
 		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 
+	if err = s.Connections.Validate(); err != nil {
+		return Settings{}, err
+	}
 	if len(s.Templates) == 0 {
 		s.Templates = []string{filepath.Join(dir, "templates")}
 	}

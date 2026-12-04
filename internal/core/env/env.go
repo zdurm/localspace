@@ -68,6 +68,16 @@ type Workspace struct {
 
 // Target is a service or resource a reference can name.
 type Target struct {
+	Connection          string
+	ConnectionWorkspace string
+	ConnectionService   string
+	ConnectionRequired  bool
+	ConnectionMode      contract.ConnectionMode
+	ConnectionSource    string
+	Fingerprint         string
+
+	Values map[string]string
+
 	URL       string
 	PublicURL string
 	Kind      string
@@ -139,11 +149,13 @@ func Build(in Input) ([]contract.EnvVar, error) {
 }
 
 type builder struct {
-	in   Input
-	vars map[string]contract.EnvVar
+	in     Input
+	vars   map[string]contract.EnvVar
+	secret bool
 }
 
 func (b *builder) set(key, value string) error {
+	b.secret = false
 	secret := false
 
 	expanded, err := ref.Expand(value, func(r ref.Ref) (string, error) {
@@ -157,7 +169,7 @@ func (b *builder) set(key, value string) error {
 		return contract.Errorf(contract.Invalid, "%s %s: %w", b.in.Service, key, err)
 	}
 
-	b.vars[key] = contract.EnvVar{Name: key, Value: expanded, Secret: secret}
+	b.vars[key] = contract.EnvVar{Name: key, Value: expanded, Secret: secret || b.secret}
 
 	return nil
 }
@@ -165,6 +177,7 @@ func (b *builder) set(key, value string) error {
 func (b *builder) resolve(r ref.Ref) (string, error) {
 	switch r.Kind {
 	case ref.Secret:
+		b.secret = true
 		if b.in.Secret == nil {
 			return "", contract.Errorf(contract.Unavailable, "no secret store to resolve %s", r.Raw)
 		}
@@ -201,6 +214,25 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 		return v, nil
 	}
 
+	if key, ok := strings.CutPrefix(r.Attr, "value."); ok {
+		raw, found := t.Values[key]
+		if !found {
+			return "", contract.Errorf(contract.Invalid, "%s: selected profile has no value %s", r.Name, key)
+		}
+		if _, err := ref.Scan(raw); err != nil {
+			return "", contract.Errorf(contract.Invalid, "invalid references in connection %s profile value %s", r.Name, key)
+		}
+		return ref.Expand(raw, func(nested ref.Ref) (string, error) {
+			if nested.Kind == ref.Attr && nested.Name == "endpoint" && slices.Contains([]string{"internal_url", "internal_host", "port", "public_url", "public_port", "websocket_url"}, nested.Attr) {
+				nested.Name = r.Name
+				return b.resolve(nested)
+			}
+			if nested.Kind != ref.Secret && nested.Kind != ref.Env {
+				return "", contract.Errorf(contract.Invalid, "connection values support secret, env and endpoint references only")
+			}
+			return b.resolve(nested)
+		})
+	}
 	switch r.Attr {
 	case "internal_url":
 		if t.URL != "" {
@@ -225,7 +257,7 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 		if err != nil || u.Host == "" {
 			return "", contract.Errorf(contract.Unavailable, "%s: no public URL", r.Raw)
 		}
-		if u.Scheme == "https" {
+		if u.Scheme == "https" || u.Scheme == "wss" {
 			u.Scheme = "wss"
 		} else {
 			u.Scheme = "ws"
@@ -249,7 +281,7 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 			if u.Port() != "" {
 				return u.Port(), nil
 			}
-			if u.Scheme == "https" {
+			if u.Scheme == "https" || u.Scheme == "wss" {
 				return "443", nil
 			}
 			return "80", nil

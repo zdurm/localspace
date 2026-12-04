@@ -178,6 +178,10 @@ func SaveUsage(u UsageSettings) error { return saveSection("usage", u) }
 // holds from the read to the rename, across processes: two writers of different sections (the proxy settings, the
 // MCP switch) would otherwise each write back the other's section as it read it, undoing the other's change.
 func saveSection(key string, v any) error {
+	return updateSection(key, func(_ *yaml.Node) (any, error) { return v, nil })
+}
+
+func updateSection(key string, update func(*yaml.Node) (any, error)) error {
 	file, err := Path()
 	if err != nil {
 		return err
@@ -213,6 +217,17 @@ func saveSection(key string, v any) error {
 		return contract.Errorf(contract.Invalid, "%s: the top level must be a mapping", file)
 	}
 
+	old := &yaml.Node{}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			old = root.Content[i+1]
+			break
+		}
+	}
+	v, err := update(old)
+	if err != nil {
+		return err
+	}
 	var section yaml.Node
 	if err = section.Encode(v); err != nil {
 		return fmt.Errorf("encode the %s settings: %w", key, err)

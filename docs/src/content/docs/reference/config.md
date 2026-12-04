@@ -159,3 +159,13 @@ mcp:
 ui:
   port: 7090
 ```
+
+## Connections
+
+`connections.services` maps names to local and remote profiles. `connections.workspaces` maps workspace names to connection-mode overrides.
+
+Each service accepts `mode`, `local`, and `remote`. The default mode is `auto`. Local profiles require `workspace` and `service`. Optional local fields are `scheme`, `start`, and `values`. Remote profiles accept `url` and `values`. Values are string mappings and can contain secret references.
+
+Supported modes are `auto`, `local`, and `remote`. Remote mode requires a remote URL. Endpoint URLs support HTTP, HTTPS, WS, and WSS, without embedded username/password credentials.
+
+See [connection selection](/localspace/guides/connections/) for commands, profile examples, and restart behavior.
