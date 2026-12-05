@@ -18,6 +18,7 @@ type ResourceSpec struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Version int    `json:"version"`
+	Image   string `json:"image,omitempty"`
 	// Seed is the seed file's absolute path, or "".
 	Seed         string    `json:"seed"`
 	ReadonlyRole bool      `json:"readonlyRole"`

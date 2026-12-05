@@ -107,6 +107,9 @@ func (Resource) Instance(r contract.ResourceSpec, home string) (*contract.Unit, 
 		Image: rel.Image, Port: defaultPort, Data: dataDir(rel.Version),
 		Env: map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust", "POSTGRES_DB": db},
 	}.Instance(r)
+	if r.Image != "" {
+		u.Image = r.Image
+	}
 
 	for name, sql := range files {
 		path := filepath.Join(scripts, name)

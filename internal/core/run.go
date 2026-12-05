@@ -231,7 +231,7 @@ func (l *loaded) specOf(owner, name string, r db.Resource) contract.ResourceSpec
 	}
 
 	return contract.ResourceSpec{
-		Owner: owner, Name: name, Kind: tr.Kind, Version: tr.Version, Seed: seed, ReadonlyRole: tr.ReadonlyRole,
+		Owner: owner, Name: name, Kind: tr.Kind, Version: tr.Version, Image: tr.Image, Seed: seed, ReadonlyRole: tr.ReadonlyRole,
 		Isolation: contract.Isolation(r.Isolation), Template: l.row.Template,
 	}
 }

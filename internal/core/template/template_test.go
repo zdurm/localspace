@@ -35,6 +35,28 @@ func TestShoppingExampleIsValid(t *testing.T) {
 	}
 }
 
+func TestPostgresImageIsAcceptedAndOtherKindsRejectIt(t *testing.T) {
+	for _, kind := range []string{"postgres", "redis"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			src := "services:\n  web: {image: nginx}\nresources:\n  db: {kind: " + kind + ", image: 'pgvector/pgvector:pg16'}\n"
+			if err := os.WriteFile(filepath.Join(dir, template.FileName), []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			report, err := template.Validate(dir, builtins())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == "postgres" && len(report.Problems) != 0 {
+				t.Fatalf("postgres image rejected: %+v", report.Problems)
+			}
+			if kind != "postgres" && (len(report.Problems) != 1 || !strings.Contains(report.Problems[0].Message, "image is only supported")) {
+				t.Fatalf("unsupported image was not rejected: %+v", report.Problems)
+			}
+		})
+	}
+}
+
 // Typical mistakes must all be reported in one run, each at its line, before anything starts. The misspelt
 // "exspose" also leaves booking unexposed, so the frontend's public_url is reported too; an image service has no
 // source, so a repo or an install on it is a mistake. A depends_on cycle is reported once.

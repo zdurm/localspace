@@ -239,6 +239,7 @@ func (s Service) SwitchAction(changed []string) string {
 type Resource struct {
 	Kind         string `yaml:"kind"`
 	Version      int    `yaml:"version"`
+	Image        string `yaml:"image"`
 	Seed         Seed   `yaml:"seed"`
 	ReadonlyRole bool   `yaml:"readonly_role"`
 	// Remotes and Default are as for a service.
@@ -636,6 +637,9 @@ func (c *checker) checkResources() {
 
 		if r.ReadonlyRole && r.Kind != kindPostgres {
 			c.addf(at("readonly_role"), "readonly_role is only for postgres")
+		}
+		if r.Image != "" && r.Kind != kindPostgres {
+			c.addf(at("image"), "image is only supported for postgres instance resources")
 		}
 
 		if !r.Seed.IsZero() {
