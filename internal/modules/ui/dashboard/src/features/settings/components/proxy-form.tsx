@@ -31,7 +31,7 @@ export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; p
       onSubmit={(e) => {
         void form.handleSubmit((f) => {
           save.mutate(
-            schema.parse(f),
+            { ...schema.parse(f), root: settings.proxy.root },
             toasts((s) => `Public URLs now look like ${s.example}`)
           )
         })(e)

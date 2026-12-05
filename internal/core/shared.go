@@ -45,6 +45,9 @@ func sharedHost(set config.ProxySettings, service, ref string) string {
 
 // hostOf is the proxy host of service name as l sees it: the service's own host when its template gives one.
 func hostOf(set config.ProxySettings, l *loaded, name string) string {
+	if rootService(set, l, name) {
+		return set.Domain
+	}
 	if p, ok := l.shared[name]; ok {
 		return sharedHost(set, name, p.instance.Ref)
 	}
@@ -701,4 +704,8 @@ func sourceFor(sources []contract.Source, t template.Template, service string) (
 	}
 
 	return contract.Source{}, false
+}
+
+func rootService(set config.ProxySettings, l *loaded, name string) bool {
+	return set.Root != nil && set.Root.Workspace == l.row.Name && set.Root.Service == name
 }

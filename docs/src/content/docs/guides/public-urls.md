@@ -127,6 +127,18 @@ A registrable domain, such as `acme.com`, hides the real name of the same depth 
 
 A browser refuses plain HTTP for names in a top-level domain that is on the HSTS preload list, such as `.dev` and `.app`. With `https: false` for these domains, the URLs do not open. `lo settings` shows a note. Use `https: true`.
 
+## Route the global domain to one workspace
+
+Use `lo proxy root <workspace> <service>` to route `proxy.domain` itself to an exposed service. Its normal workspace URL stays available. For example:
+
+```sh
+lo proxy root zmp-frontend fe-server
+```
+
+Other frontend workspaces keep their own URLs. Switch the root to one of them with the same command. The previous workspace releases the root URL. `lo proxy root --clear` removes the root route.
+
+The selection is stored in `proxy.root`, with `workspace` and `service`. This machine setting preserves a fixed SSO callback URL while several frontend workspaces run.
+
 ## Restart the proxy
 
 If the proxy does not answer, run `lo proxy restart`. The command removes the container of the proxy and the container of the DNS server. Then it starts them again on the same ports. The CA stays, because it is in a volume.

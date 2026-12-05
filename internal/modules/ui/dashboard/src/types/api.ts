@@ -849,6 +849,7 @@ export interface ResourceSpec {
   name: string;
   kind: string;
   version: number /* int */;
+  image?: string;
   /**
    * Seed is the seed file's absolute path, or "".
    */
@@ -958,9 +959,17 @@ export interface CATrust {
  */
 export const MaxPort = 65535;
 /**
+ * ProxyRoot selects the exposed service that also answers at the global domain.
+ */
+export interface ProxyRoot {
+  workspace: string;
+  service: string;
+}
+/**
  * ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
  */
 export interface ProxyConfig {
+  root?: ProxyRoot;
   provider: string;
   httpPort: number /* int */;
   httpsPort: number /* int */;

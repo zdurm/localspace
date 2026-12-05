@@ -8,11 +8,18 @@ import (
 // MaxPort is the highest TCP port number.
 const MaxPort = 65535
 
+// ProxyRoot selects the exposed service that also answers at the global domain.
+type ProxyRoot struct {
+	Workspace string `json:"workspace" yaml:"workspace"`
+	Service   string `json:"service" yaml:"service"`
+}
+
 // ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
 type ProxyConfig struct {
-	Provider  string `json:"provider"`
-	HTTPPort  int    `json:"httpPort"`
-	HTTPSPort int    `json:"httpsPort"`
+	Root      *ProxyRoot `json:"root,omitempty"`
+	Provider  string     `json:"provider"`
+	HTTPPort  int        `json:"httpPort"`
+	HTTPSPort int        `json:"httpsPort"`
 	// Address is domain (host names through the proxy) or ip (each service at its own host port, no proxy).
 	Address string `json:"address"`
 	// Domain is the suffix of host names in domain mode, such as lo.

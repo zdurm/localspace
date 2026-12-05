@@ -17,9 +17,10 @@ import (
 
 // ProxySettings choose the proxy that serves public URLs, how those URLs are named and where they point.
 type ProxySettings struct {
-	Provider  string `yaml:"provider"`
-	HTTPPort  int    `yaml:"http_port"`
-	HTTPSPort int    `yaml:"https_port"`
+	Root      *contract.ProxyRoot `yaml:"root,omitempty"`
+	Provider  string              `yaml:"provider"`
+	HTTPPort  int                 `yaml:"http_port"`
+	HTTPSPort int                 `yaml:"https_port"`
 	// Address is how public URLs reach a service: by host name through the proxy (domain), or at its own host port
 	// without the proxy (ip).
 	Address string `yaml:"address"`
@@ -91,6 +92,9 @@ var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Validate checks p, which has its defaults filled; the error is an invalid error naming the setting.
 func (p ProxySettings) Validate() error {
+	if p.Root != nil && (p.Address != AddressDomain || p.Root.Workspace == "" || p.Root.Service == "") {
+		return contract.Errorf(contract.Invalid, "proxy root requires domain mode, workspace and service")
+	}
 	if p.Address != AddressDomain && p.Address != AddressIP {
 		return contract.Errorf(contract.Invalid, "address %q must be %s or %s", p.Address, AddressDomain, AddressIP)
 	}

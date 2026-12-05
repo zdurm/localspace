@@ -21,6 +21,7 @@ lo proxy
 | --- | --- |
 | [lo proxy dns](/localspace/reference/cli/lo-proxy-dns/) | Show if names in the domains reach this machine, and how to set that up. |
 | [lo proxy restart](/localspace/reference/cli/lo-proxy-restart/) | Remove the containers of the proxy and the DNS server, and start them again on the same ports. |
+| [lo proxy root](/localspace/reference/cli/lo-proxy-root/) | Route the global domain itself to the selected exposed service. |
 | [lo proxy trust](/localspace/reference/cli/lo-proxy-trust/) | Trust the local CA of the proxy on this machine one time, for HTTPS URLs, with sudo and a password prompt. |
 
 ## See also

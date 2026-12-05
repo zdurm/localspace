@@ -393,8 +393,18 @@ func routesOf(
 // that started with another, that one too.
 func routeHosts(set config.ProxySettings, l *loaded, name string, u db.Unit) []routeHost {
 	hosts := []routeHost{{host: hostOf(set, l, name), tls: l.t.TLS(set.HTTPS)}}
+	if rootService(set, l, name) {
+		own := l.t.Services[name].HostFor(name, l.row.Slug)
+		if own == "" {
+			own = hostName(set, name, l.row.Slug)
+		}
+		hosts = append(hosts, routeHost{host: own, tls: l.t.TLS(set.HTTPS)})
+	}
 
 	old, ok := recordedHost(u)
+	if ok && old.host == set.Domain && !rootService(set, l, name) {
+		return hosts
+	}
 	if !ok || u.Status != contract.UnitRunning {
 		return hosts
 	}

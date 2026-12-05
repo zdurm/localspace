@@ -57,6 +57,17 @@ func (c *Core) SetProxy(ctx context.Context, in contract.ProxyConfig) (contract.
 		return contract.Settings{}, err
 	}
 
+	if next.Root != nil {
+		l, err := c.loadWorkspace(ctx, next.Root.Workspace)
+		if err != nil {
+			return contract.Settings{}, err
+		}
+		s, ok := l.t.Services[next.Root.Service]
+		if !ok || !s.Expose {
+			return contract.Settings{}, contract.Errorf(contract.Invalid, "root target must be an exposed service")
+		}
+	}
+
 	err := config.SaveProxy(next)
 	if err != nil {
 		return contract.Settings{}, err
