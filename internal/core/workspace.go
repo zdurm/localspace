@@ -435,6 +435,9 @@ func (c *Core) planResource(
 	if !slices.Contains(provider.Isolations(), iso) {
 		return contract.Errorf(contract.Invalid, "resource %s: %s does not support %s isolation", name, r.Kind, iso)
 	}
+	if r.Image != "" && iso != contract.Instance {
+		return contract.Errorf(contract.Invalid, "resource %s: image requires instance isolation", name)
+	}
 
 	server := ""
 	if iso == contract.Database {

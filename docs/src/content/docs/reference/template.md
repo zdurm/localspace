@@ -138,6 +138,7 @@ A resource is a stateful dependency, such as a database. localspace makes it for
 | --------------- | ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `kind`          | string            | none                                                  | The kind of resource: `postgres`, `mongo`, `redis`, `s3` or `volume`. A plugin can add more kinds. Necessary. |
 | `version`       | integer           | `16` for `postgres`, `8` for `mongo`, `7` for `redis` | The major version of the server image. `s3` and `volume` do not use it.                                       |
+| `image`         | string            | official image for `version` | PostgreSQL image for instance isolation, such as `pgvector/pgvector:pg16`. The image must match `version` and its data directory. |
 | `seed`          | string or mapping | none                                                  | The data to load when the resource is new. See [seed](#seed).                                                 |
 | `readonly_role` | boolean           | `false`                                               | Make a read-only role in the database. It gives the attribute `readonly_url`. Only for `postgres`.            |
 
